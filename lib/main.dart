@@ -28,8 +28,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await NotificationBootstrapper.initialize();
   runApp(const MyApp());
+  unawaited(NotificationBootstrapper.initialize());
 }
 
 class NotificationBootstrapper {
@@ -129,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    fetchNews();
+    WidgetsBinding.instance.addPostFrameCallback((_) => fetchNews());
   }
 
   @override
