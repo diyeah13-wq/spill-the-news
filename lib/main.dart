@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 const String newsApiKey = String.fromEnvironment('NEWS_API_KEY');
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
@@ -90,17 +91,23 @@ class NewsArticle {
     required this.title,
     required this.source,
     required this.summary,
+    required this.content,
     required this.time,
     required this.url,
+    required this.imageUrl,
     required this.category,
   });
 
   final String title;
   final String source;
   final String summary;
+  final String content;
   final String time;
   final String url;
+  final String imageUrl;
   final String category;
+
+  String get cacheKey => url.isNotEmpty ? url : '$source-$title';
 }
 
 class HomeScreen extends StatefulWidget {
@@ -132,6 +139,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> fetchNews() async {
+    if (newsApiKey.isEmpty) {
+      _showNewsError(
+        'Add NEWS_API_KEY with --dart-define to load live headlines.',
+      );
+      return;
+    }
+
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -169,8 +183,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 summary:
                     article['description'] as String? ??
                     'No quick summary available yet.',
+                content: article['content'] as String? ?? '',
                 time: article['publishedAt'] as String? ?? '',
                 url: article['url'] as String? ?? '',
+                imageUrl: article['urlToImage'] as String? ?? '',
                 category: selectedCategory,
               ),
             )
@@ -218,7 +234,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Spill the News')),
+      appBar: AppBar(
+        title: const Text('Spill the News'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: isLoading ? null : fetchNews,
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: fetchNews,
         child: CustomScrollView(
@@ -253,6 +278,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               )
             else
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text(
+                    searchQuery.isEmpty
+                        ? 'Today\'s tea'
+                        : 'Spills about "$searchQuery"',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            if (!isLoading && errorMessage == null && articles.isNotEmpty)
               SliverList.builder(
                 itemCount: articles.length,
                 itemBuilder: (context, index) {
@@ -345,6 +384,25 @@ class NewsArticleCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (article.imageUrl.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Image.network(
+                      article.imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const ColoredBox(
+                        color: Color(0xFFFFE0D3),
+                        child: Center(
+                          child: Icon(Icons.image_not_supported_rounded),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               Text(
                 article.title,
                 style: const TextStyle(
@@ -360,6 +418,25 @@ class NewsArticleCard extends StatelessWidget {
                 style: Theme.of(
                   context,
                 ).textTheme.bodySmall?.copyWith(color: Colors.grey.shade700),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Tap for the spill',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -379,6 +456,8 @@ class DetailScreen extends StatefulWidget {
 }
 
 class _DetailScreenState extends State<DetailScreen> {
+  static final Map<String, String> _spillCache = {};
+
   String aiExplanation = '';
   String? aiError;
   bool isLoadingAI = true;
@@ -390,6 +469,21 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   Future<void> getAIExplanation() async {
+    if (geminiApiKey.isEmpty) {
+      _showAIError('Add GEMINI_API_KEY with --dart-define to generate spills.');
+      return;
+    }
+
+    final cachedSpill = _spillCache[widget.article.cacheKey];
+    if (cachedSpill != null) {
+      setState(() {
+        aiExplanation = cachedSpill;
+        isLoadingAI = false;
+        aiError = null;
+      });
+      return;
+    }
+
     setState(() {
       isLoadingAI = true;
       aiError = null;
@@ -419,6 +513,7 @@ Title: ${widget.article.title}
 Source: ${widget.article.source}
 Published: ${formatTime(widget.article.time)}
 Summary: ${widget.article.summary}
+Available article context: ${widget.article.content.isEmpty ? 'No extra context provided.' : widget.article.content}
 ''';
 
       final response = await model
@@ -430,6 +525,7 @@ Summary: ${widget.article.summary}
         aiExplanation = response.text?.trim().isNotEmpty == true
             ? response.text!.trim()
             : 'Could not generate an explanation for this one.';
+        _spillCache[widget.article.cacheKey] = aiExplanation;
         isLoadingAI = false;
       });
     } on TimeoutException {
@@ -445,6 +541,21 @@ Summary: ${widget.article.summary}
       aiError = message;
       isLoadingAI = false;
     });
+  }
+
+  Future<void> _openOriginalArticle() async {
+    final articleUri = Uri.tryParse(widget.article.url);
+    if (articleUri == null) return;
+
+    final opened = await launchUrl(
+      articleUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the original article.')),
+      );
+    }
   }
 
   @override
@@ -467,7 +578,34 @@ Summary: ${widget.article.summary}
                 context,
               ).textTheme.bodyMedium?.copyWith(color: Colors.grey.shade700),
             ),
+            if (widget.article.url.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _openOriginalArticle,
+                icon: const Icon(Icons.open_in_new_rounded),
+                label: const Text('Original article'),
+              ),
+            ],
             const SizedBox(height: 20),
+            if (widget.article.imageUrl.isNotEmpty) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: Image.network(
+                    widget.article.imageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const ColoredBox(
+                      color: Color(0xFFFFE0D3),
+                      child: Center(
+                        child: Icon(Icons.image_not_supported_rounded),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
             if (isLoadingAI)
               const Center(child: CircularProgressIndicator())
             else if (aiError != null)
