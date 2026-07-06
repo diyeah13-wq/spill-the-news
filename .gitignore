@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local API keys (rename env.example.json -> env.json and fill)
+/env.json
+/assets/env.json

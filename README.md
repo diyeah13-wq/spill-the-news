@@ -18,10 +18,24 @@ samples, guidance on mobile development, and a full API reference.
 
 ## Local API keys
 
-Run the app with API keys supplied through Dart defines:
+You need a [NewsAPI](https://newsapi.org) key and a [Gemini](https://ai.google.dev) key.
+
+### Option 1: env.json (easiest)
+
+```bash
+cp env.example.json env.json
+# Edit env.json with your real keys
+flutter run
+```
+
+### Option 2: --dart-define
 
 ```bash
 flutter run --dart-define=NEWS_API_KEY=your_newsapi_key --dart-define=GEMINI_API_KEY=your_gemini_key
 ```
 
-Do not commit real API keys to source control.
+### Option 3: Platform environment variables
+
+Set `NEWS_API_KEY` and `GEMINI_API_KEY` in your system environment.
+
+**Do not commit real API keys to source control.** `env.json` is in `.gitignore`.
