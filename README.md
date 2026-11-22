@@ -58,6 +58,7 @@ Installation
 Clone the repository:
 
 git clone https://github.com/diyeah13-wq/spill-the-news.git
+
 cd spill-the-news
 
 Install dependencies:
@@ -99,5 +100,5 @@ Diya Joy
 
 Computer Science undergraduate interested in software development and AI-powered applications.
 
-"GitHub" (https://github.com/diyeah13-wq) · 
+"GitHub" (https://github.com/diyeah13-wq) 
 "LinkedIn" (https://www.linkedin.com/in/diya-joy-02883a36b/)
